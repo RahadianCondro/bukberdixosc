@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+/* eslint-disable react-hooks/exhaustive-deps */
+import { useEffect, useState, useCallback } from 'react'
 import Head from 'next/head'
 import { useRouter } from 'next/router'
 import styles from './admin.module.css'
@@ -14,10 +15,11 @@ type Order = {
 }
 
 const formatRp = (n: number) => 'Rp ' + n.toLocaleString('id-ID')
-const formatDate = (s: string) => new Date(s).toLocaleString('id-ID', {
-  day: '2-digit', month: 'short', year: 'numeric',
-  hour: '2-digit', minute: '2-digit',
-})
+const formatDate = (s: string) =>
+  new Date(s).toLocaleString('id-ID', {
+    day: '2-digit', month: 'short', year: 'numeric',
+    hour: '2-digit', minute: '2-digit',
+  })
 
 export default function AdminPage() {
   const router = useRouter()
@@ -26,19 +28,21 @@ export default function AdminPage() {
   const [error, setError] = useState('')
   const [search, setSearch] = useState('')
   const [expanded, setExpanded] = useState<string | null>(null)
+  const [authed, setAuthed] = useState(false)
 
-  // ── Guard: cek secret dari URL ────────────────────────────
   useEffect(() => {
     if (!router.isReady) return
     const secret = process.env.NEXT_PUBLIC_ADMIN_SECRET || 'tebunan-admin-rahasia-2024'
     if (router.query.key !== secret) {
       router.replace('/')
+    } else {
+      setAuthed(true)
     }
-  }, [router.isReady])
+  }, [router.isReady, router.query.key])
 
-  // ── Fetch orders ──────────────────────────────────────────
-  const fetchOrders = async () => {
+  const fetchOrders = useCallback(async () => {
     setLoading(true)
+    setError('')
     try {
       const res = await fetch('/api/orders')
       const json = await res.json()
@@ -49,29 +53,30 @@ export default function AdminPage() {
     } finally {
       setLoading(false)
     }
-  }
+  }, [])
 
-  useEffect(() => { fetchOrders() }, [])
+  useEffect(() => {
+    if (authed) fetchOrders()
+  }, [authed, fetchOrders])
 
-  // ── Filter ────────────────────────────────────────────────
   const filtered = orders.filter(o => {
     const q = search.toLowerCase()
     return !q || o.nama.toLowerCase().includes(q) ||
       o.items.some(i => i.name.toLowerCase().includes(q))
   })
 
-  // ── Stats ─────────────────────────────────────────────────
   const totalRevenue = filtered.reduce((s, o) => s + o.total, 0)
-  const totalItems = filtered.reduce((s, o) => s + o.items.reduce((a, i) => a + i.qty, 0), 0)
+  const totalItems = filtered.reduce((s, o) =>
+    s + o.items.reduce((a, i) => a + i.qty, 0), 0)
 
-  const handleExport = () => {
-    window.open('/api/export', '_blank')
-  }
+  const handleExport = () => window.open('/api/export', '_blank')
+
+  if (!authed) return null
 
   return (
     <>
       <Head>
-        <title>Admin – Bukber DIXOSC MAM Limpung</title>
+        <title>Admin - Bukber DIXOSC MAM Limpung</title>
         <meta name="viewport" content="width=device-width,initial-scale=1" />
       </Head>
 
@@ -79,21 +84,20 @@ export default function AdminPage() {
         <div className={styles.headerInner}>
           <div>
             <div className={styles.logoText}>BUKBER DIXOSC</div>
-            <div className={styles.logoSub}>MAM Limpung · Panel Admin Pesanan</div>
+            <div className={styles.logoSub}>MAM Limpung - Panel Admin Pesanan</div>
           </div>
           <div className={styles.headerActions}>
             <button className={styles.refreshBtn} onClick={fetchOrders}>
-              ↻ Refresh
+              Refresh
             </button>
             <button className={styles.exportBtn} onClick={handleExport}>
-              ⬇ Export Excel
+              Export Excel
             </button>
           </div>
         </div>
       </header>
 
       <main className={styles.main}>
-        {/* ── Stats ── */}
         <div className={styles.stats}>
           <div className={styles.statCard}>
             <div className={styles.statValue}>{filtered.length}</div>
@@ -109,7 +113,6 @@ export default function AdminPage() {
           </div>
         </div>
 
-        {/* ── Search ── */}
         <div className={styles.searchBar}>
           <input
             className={styles.searchInput}
@@ -122,7 +125,6 @@ export default function AdminPage() {
 
         {error && <div className={styles.errorMsg}>{error}</div>}
 
-        {/* ── Orders table ── */}
         {!loading && filtered.length === 0 ? (
           <div className={styles.empty}>Belum ada pesanan.</div>
         ) : (
@@ -139,46 +141,59 @@ export default function AdminPage() {
               </thead>
               <tbody>
                 {filtered.map(order => (
-                  <>
-                    <tr
-                      key={order.id}
-                      className={styles.orderRow}
-                      onClick={() => setExpanded(expanded === order.id ? null : order.id)}
-                    >
-                      <td className={styles.tdDate}>{formatDate(order.created_at)}</td>
-                      <td className={styles.tdName}>{order.nama}</td>
-                      <td className={styles.tdMenu}>
-                        {order.items.map(i => `${i.name} ×${i.qty}`).join(', ')}
-                      </td>
-                      <td className={styles.tdTotal}>{formatRp(order.total)}</td>
-                      <td className={styles.tdKomentar}>{order.komentar || '-'}</td>
-                    </tr>
-                    {expanded === order.id && (
-                      <tr key={`${order.id}-detail`} className={styles.detailRow}>
-                        <td colSpan={5}>
-                          <div className={styles.detailBox}>
-                            <strong>Detail Item:</strong>
-                            <ul className={styles.itemList}>
-                              {order.items.map((item, i) => (
-                                <li key={i}>
-                                  {item.name} × {item.qty} = {formatRp(item.price * item.qty)}
-                                </li>
-                              ))}
-                            </ul>
-                            {order.komentar && (
-                              <p><strong>Catatan:</strong> {order.komentar}</p>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    )}
-                  </>
+                  <OrderRow
+                    key={order.id}
+                    order={order}
+                    expanded={expanded === order.id}
+                    onToggle={() => setExpanded(expanded === order.id ? null : order.id)}
+                  />
                 ))}
               </tbody>
             </table>
           </div>
         )}
       </main>
+    </>
+  )
+}
+
+function OrderRow({
+  order, expanded, onToggle,
+}: {
+  order: Order
+  expanded: boolean
+  onToggle: () => void
+}) {
+  return (
+    <>
+      <tr className={styles.orderRow} onClick={onToggle}>
+        <td className={styles.tdDate}>{formatDate(order.created_at)}</td>
+        <td className={styles.tdName}>{order.nama}</td>
+        <td className={styles.tdMenu}>
+          {order.items.map(i => `${i.name} x${i.qty}`).join(', ')}
+        </td>
+        <td className={styles.tdTotal}>{formatRp(order.total)}</td>
+        <td className={styles.tdKomentar}>{order.komentar || '-'}</td>
+      </tr>
+      {expanded && (
+        <tr className={styles.detailRow}>
+          <td colSpan={5}>
+            <div className={styles.detailBox}>
+              <strong>Detail Item:</strong>
+              <ul className={styles.itemList}>
+                {order.items.map((item, i) => (
+                  <li key={i}>
+                    {item.name} x {item.qty} = {formatRp(item.price * item.qty)}
+                  </li>
+                ))}
+              </ul>
+              {order.komentar && (
+                <p><strong>Catatan:</strong> {order.komentar}</p>
+              )}
+            </div>
+          </td>
+        </tr>
+      )}
     </>
   )
 }
