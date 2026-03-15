@@ -1,0 +1,17 @@
+# dependencies
+node_modules/
+
+# Next.js build
+.next/
+out/
+
+# env (JANGAN dipush — berisi API key!)
+.env.local
+.env
+
+# OS
+.DS_Store
+Thumbs.db
+
+# logs
+*.log
