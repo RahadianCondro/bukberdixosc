@@ -59,6 +59,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   }))
   ws['!cols'] = colWidths
 
+  const wb = XLSX.utils.book_new()
   XLSX.utils.book_append_sheet(wb, ws, 'Pesanan Bukber DIXOSC')
 
   const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' })
